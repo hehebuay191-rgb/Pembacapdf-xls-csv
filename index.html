@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full bg-slate-900 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DocuViewer Pro - Pembuka Dokumen Universal</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Document Parsing Libraries -->
+  <!-- 1. PDF.js for PDF rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- 2. SheetJS for XLS, XLSX, CSV, ODS parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- 3. Mammoth.js for DOCX parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <!-- 4. Marked.js for Markdown parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          }
+        }
+      }
+    }
+    // Setup PDF.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+
+  <style>
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1e293b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+    /* Printable styling */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-area, #printable-area * {
+        visibility: visible;
+      }
+      #printable-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        color: #000 !important;
+        background: #fff !important;
+      }
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col font-sans overflow-hidden antialiased selection:bg-brand-500 selection:text-white">
+
+  <!-- Top Navigation Header -->
+  <header class="h-16 bg-slate-800/90 border-b border-slate-700/80 px-4 flex items-center justify-between z-20 shrink-0 backdrop-blur-md">
+    <!-- Logo & Title -->
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
+        <i class="fa-solid fa-file-invoice text-lg"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-slate-100 text-lg leading-none tracking-tight">DocuViewer <span class="text-blue-400 text-xs px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 font-semibold">PRO</span></h1>
+        <p class="text-xs font-medium text-blue-400 mt-0.5 tracking-wide">Hafidzul Faiz</p>
+        <p class="text-[10px] text-slate-400 hidden sm:block">Pembuka PDF, Word, Excel, CSV, &amp; Semua Format Dokumen</p>
+      </div>
+    </div>
+
+    <!-- Active Document Info Bar (Desktop) -->
+    <div id="active-file-pill" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/60 border border-slate-700/60 text-xs text-slate-300">
+      <i id="active-file-icon" class="fa-solid fa-file text-slate-400"></i>
+      <span id="active-file-name" class="font-medium max-w-[200px] truncate">Tidak ada berkas terbuka</span>
+      <span id="active-file-size" class="text-slate-500 text-[11px]"></span>
+    </div>
+
+    <!-- Quick Action Controls -->
+    <div class="flex items-center gap-2">
+      <label for="file-input" class="cursor-pointer bg-brand-600 hover:bg-brand-500 text-white px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all shadow-md shadow-blue-600/20 active:scale-95">
+        <i class="fa-solid fa-folder-open text-sm"></i>
+        <span class="hidden sm:inline">Buka Dokumen</span>
+      </label>
+      <input type="file" id="file-input" class="hidden" multiple accept=".pdf,.docx,.doc,.xls,.xlsx,.csv,.tsv,.ods,.txt,.md,.json,.xml,.html,.css,.js,.py,.png,.jpg,.jpeg,.gif,.webp,.svg,.mp3,.mp4">
+
+      <button id="toggle-sidebar-btn" title="Daftar Dokumen" class="p-2 rounded-lg bg-slate-700/50 hover:bg-slate-700 text-slate-300 transition-colors">
+        <i class="fa-solid fa-list-ul"></i>
+      </button>
+
+      <button id="print-btn" title="Cetak Dokumen" class="p-2 rounded-lg bg-slate-700/50 hover:bg-slate-700 text-slate-300 transition-colors hidden sm:block">
+        <i class="fa-solid fa-print"></i>
+      </button>
+
+      <button id="fullscreen-btn" title="Layar Penuh" class="p-2 rounded-lg bg-slate-700/50 hover:bg-slate-700 text-slate-300 transition-colors">
+        <i class="fa-solid fa-expand"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Area -->
+  <div class="flex-1 flex relative overflow-hidden">
+
+    <!-- Left Workspace Sidebar (File Manager List) -->
+    <aside id="sidebar" class="w-72 bg-slate-800/60 border-r border-slate-700/80 flex flex-col transition-all duration-300 z-10 shrink-0 absolute md:relative inset-y-0 left-0 -translate-x-full md:translate-x-0">
+      <div class="p-3 border-b border-slate-700/60 flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400"><i class="fa-solid fa-box-archive mr-1.5"></i> Berkas Terbuka (<span id="file-count">0</span>)</span>
+        <button id="clear-all-btn" class="text-xs text-rose-400 hover:text-rose-300 transition-colors flex items-center gap-1">
+          <i class="fa-solid fa-trash-can"></i> Bersihkan
+        </button>
+      </div>
+
+      <!-- Search Inside Loaded Files -->
+      <div class="p-2.5">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-xs text-slate-400"></i>
+          <input type="text" id="file-search-input" placeholder="Cari dalam daftar..." class="w-full bg-slate-900/80 border border-slate-700 rounded-md pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500">
+        </div>
+      </div>
+
+      <!-- File List Container -->
+      <div id="file-list-container" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+        <!-- Empty State in Sidebar -->
+        <div id="sidebar-empty-state" class="text-center py-10 px-4 text-slate-500 text-xs">
+          <i class="fa-regular fa-folder-open text-3xl mb-2 text-slate-600 block"></i>
+          Belum ada dokumen yang dimuat. Klik tombol "Buka Dokumen" atau tarik berkas ke aplikasi.
+        </div>
+      </div>
+
+      <!-- Supported File Badges Footer -->
+      <div class="p-3 border-t border-slate-700/60 bg-slate-800/40 text-[11px] text-slate-400 flex flex-wrap gap-1">
+        <span class="px-1.5 py-0.5 rounded bg-slate-700/50">PDF</span>
+        <span class="px-1.5 py-0.5 rounded bg-slate-700/50">DOCX</span>
+        <span class="px-1.5 py-0.5 rounded bg-slate-700/50">XLSX</span>
+        <span class="px-1.5 py-0.5 rounded bg-slate-700/50">CSV</span>
+        <span class="px-1.5 py-0.5 rounded bg-slate-700/50">TXT</span>
+        <span class="px-1.5 py-0.5 rounded bg-slate-700/50">IMG</span>
+      </div>
+    </aside>
+
+    <!-- Main Document Viewer Container -->
+    <main class="flex-1 flex flex-col bg-slate-950 relative overflow-hidden">
+
+      <!-- Dynamic File Sub-Toolbar (PDF Page Nav / Sheet Selector / Search Filter) -->
+      <div id="viewer-sub-toolbar" class="h-12 bg-slate-800/40 border-b border-slate-800 px-4 flex items-center justify-between text-xs hidden shrink-0">
+        <!-- PDF Controls -->
+        <div id="pdf-controls" class="flex items-center gap-2 hidden">
+          <button id="pdf-prev" class="p-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200"><i class="fa-solid fa-chevron-left"></i></button>
+          <span class="text-slate-300">Halaman <input type="number" id="pdf-page-num" min="1" value="1" class="w-12 text-center bg-slate-900 border border-slate-700 rounded py-0.5 text-xs text-white"> dari <span id="pdf-page-count">0</span></span>
+          <button id="pdf-next" class="p-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200"><i class="fa-solid fa-chevron-right"></i></button>
+          
+          <div class="h-4 w-[1px] bg-slate-700 mx-1"></div>
+
+          <button id="pdf-zoom-out" title="Perkecil" class="p-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+          <span id="pdf-zoom-val" class="text-slate-400 min-w-[40px] text-center">100%</span>
+          <button id="pdf-zoom-in" title="Perbesar" class="p-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+          <button id="pdf-rotate" title="Putar PDF" class="p-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 ml-1"><i class="fa-solid fa-rotate-right"></i></button>
+        </div>
+
+        <!-- Spreadsheet Controls -->
+        <div id="sheet-controls" class="flex items-center gap-3 hidden overflow-x-auto">
+          <span class="text-slate-400 font-medium whitespace-nowrap"><i class="fa-solid fa-table mr-1"></i> Lembar:</span>
+          <div id="sheet-tabs" class="flex items-center gap-1"></div>
+        </div>
+
+        <!-- Text / Word Document Stats Controls -->
+        <div id="doc-stats-controls" class="flex items-center gap-4 text-slate-400 hidden">
+          <span><i class="fa-solid fa-align-left mr-1"></i> <span id="word-count-val">0</span> kata</span>
+          <span><i class="fa-regular fa-file-lines mr-1"></i> <span id="char-count-val">0</span> karakter</span>
+        </div>
+
+        <!-- General Viewer Utility Buttons -->
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="download-current-btn" title="Unduh Berkas Asli" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1.5 transition-colors">
+            <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">Unduh</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Document Content Display Area -->
+      <div id="content-display-area" class="flex-1 overflow-auto p-4 flex items-center justify-center relative">
+
+        <!-- Welcome Dropzone (When No Document Selected) -->
+        <div id="dropzone-area" class="max-w-2xl w-full border-2 border-dashed border-slate-700 hover:border-brand-500 rounded-2xl p-8 sm:p-12 text-center transition-all bg-slate-900/40 hover:bg-slate-900/80 cursor-pointer flex flex-col items-center justify-center group shadow-2xl">
+          <div class="w-20 h-20 rounded-2xl bg-slate-800 group-hover:bg-brand-600/20 text-brand-500 flex items-center justify-center text-4xl mb-6 transition-all duration-300 group-hover:scale-110">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-100 mb-2">Tarik &amp; Lepaskan Dokumen di Sini</h2>
+          <p class="text-slate-400 text-sm mb-6 max-w-md">Mendukung dokumen PDF, Word (.docx, .doc), Excel (.xlsx, .xls), CSV, Markdown, Teks, dan Gambar langsung di dalam browser tanpa diunggah ke internet.</p>
+          
+          <button class="bg-brand-600 hover:bg-brand-500 text-white font-medium px-6 py-2.5 rounded-xl text-sm transition-all shadow-lg shadow-blue-600/20 flex items-center gap-2">
+            <i class="fa-solid fa-file-circle-plus"></i>
+            Pilih Berkas Dari Komputer
+          </button>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-8 pt-6 border-t border-slate-800/80 w-full text-xs text-slate-400">
+            <div class="flex items-center justify-center gap-2 bg-slate-800/40 py-2 px-3 rounded-lg"><i class="fa-solid fa-file-pdf text-red-400 text-base"></i> PDF Reader</div>
+            <div class="flex items-center justify-center gap-2 bg-slate-800/40 py-2 px-3 rounded-lg"><i class="fa-solid fa-file-word text-blue-400 text-base"></i> Word Viewer</div>
+            <div class="flex items-center justify-center gap-2 bg-slate-800/40 py-2 px-3 rounded-lg"><i class="fa-solid fa-file-excel text-emerald-400 text-base"></i> Excel &amp; CSV</div>
+            <div class="flex items-center justify-center gap-2 bg-slate-800/40 py-2 px-3 rounded-lg"><i class="fa-solid fa-file-code text-amber-400 text-base"></i> Teks &amp; Kode</div>
+          </div>
+        </div>
+
+        <!-- PDF Canvas Wrapper -->
+        <div id="pdf-wrapper" class="hidden w-full h-full flex flex-col items-center overflow-auto p-4 space-y-6">
+          <!-- Continuous rendering of all PDF pages will be dynamically inserted here -->
+        </div>
+
+        <!-- Formatted HTML Document Area (For DOCX, Markdown, HTML) -->
+        <div id="formatted-doc-wrapper" class="hidden w-full max-w-4xl h-full overflow-auto bg-slate-900 border border-slate-800 rounded-xl p-6 sm:p-10 shadow-2xl">
+          <div id="printable-area" class="prose prose-invert max-w-none text-slate-200 leading-relaxed space-y-4"></div>
+        </div>
+
+        <!-- Spreadsheet Table Container (For XLSX, XLS, CSV) -->
+        <div id="table-wrapper" class="hidden w-full h-full overflow-auto bg-slate-900 rounded-xl border border-slate-800 p-2 shadow-2xl">
+          <div class="mb-2 flex items-center justify-between p-2">
+            <div class="relative w-64">
+              <i class="fa-solid fa-filter absolute left-2.5 top-2 text-slate-500 text-xs"></i>
+              <input type="text" id="table-filter" placeholder="Filter baris tabel..." class="w-full bg-slate-800 border border-slate-700 rounded-lg pl-8 pr-3 py-1 text-xs text-slate-200 focus:outline-none focus:border-brand-500">
+            </div>
+            <span id="table-row-count" class="text-xs text-slate-400"></span>
+          </div>
+          <div class="overflow-x-auto rounded-lg border border-slate-800">
+            <table id="spreadsheet-table" class="w-full text-xs text-left text-slate-300 border-collapse">
+              <!-- Rendered table dynamic content -->
+            </table>
+          </div>
+        </div>
+
+        <!-- Raw Text / Code Editor Viewer -->
+        <div id="code-wrapper" class="hidden w-full h-full max-w-5xl bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col shadow-2xl">
+          <div class="bg-slate-800 px-4 py-2 border-b border-slate-700 text-xs text-slate-400 flex items-center justify-between">
+            <span id="code-lang-label">Teks Biasa</span>
+            <button id="copy-text-btn" class="hover:text-white transition-colors flex items-center gap-1">
+              <i class="fa-regular fa-copy"></i> Salin Teks
+            </button>
+          </div>
+          <pre id="code-content" class="p-4 font-mono text-xs sm:text-sm text-emerald-400 overflow-auto flex-1 whitespace-pre-wrap break-words leading-relaxed selection:bg-slate-700"></pre>
+        </div>
+
+        <!-- Image & Media Previewer Area -->
+        <div id="media-wrapper" class="hidden w-full h-full flex flex-col items-center justify-center p-4">
+          <img id="image-preview" class="max-h-full max-w-full object-contain rounded-xl shadow-2xl border border-slate-800 hidden" alt="Preview Gambar">
+          <audio id="audio-preview" controls class="w-full max-w-md hidden"></audio>
+          <video id="video-preview" controls class="max-h-full max-w-4xl rounded-xl shadow-2xl border border-slate-800 hidden"></video>
+        </div>
+
+        <!-- Loading Spinner Overlay -->
+        <div id="loading-overlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center z-30">
+          <div class="w-12 h-12 border-4 border-brand-500/20 border-t-brand-500 rounded-full animate-spin mb-4"></div>
+          <p id="loading-text" class="text-sm font-medium text-slate-200">Membaca dan memproses dokumen...</p>
+        </div>
+
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    /* Global Application State */
+    const appState = {
+      files: [],              // Loaded File objects list
+      activeFileIndex: -1,    // Index of currently viewed file
+      pdfDoc: null,           // PDF.js instance
+      pdfScale: 1.25,         // PDF Zoom factor
+      pdfRotation: 0,         // PDF Rotation degrees
+      workbook: null,         // SheetJS workbook instance
+      activeSheetName: '',    // Current spreadsheet sheet
+    };
+
+    /* DOM Elements Query Cache */
+    const fileInput = document.getElementById('file-input');
+    const dropzoneArea = document.getElementById('dropzone-area');
+    const fileListContainer = document.getElementById('file-list-container');
+    const sidebarEmptyState = document.getElementById('sidebar-empty-state');
+    const fileCountEl = document.getElementById('file-count');
+    const activeFilePill = document.getElementById('active-file-pill');
+    const activeFileName = document.getElementById('active-file-name');
+    const activeFileSize = document.getElementById('active-file-size');
+    const activeFileIcon = document.getElementById('active-file-icon');
+    const sidebar = document.getElementById('sidebar');
+    const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
+    const clearAllBtn = document.getElementById('clear-all-btn');
+    const fileSearchInput = document.getElementById('file-search-input');
+    const loadingOverlay = document.getElementById('loading-overlay');
+    const loadingText = document.getElementById('loading-text');
+
+    /* Viewers Container DOMs */
+    const viewerSubToolbar = document.getElementById('viewer-sub-toolbar');
+    const pdfControls = document.getElementById('pdf-controls');
+    const sheetControls = document.getElementById('sheet-controls');
+    const docStatsControls = document.getElementById('doc-stats-controls');
+    const pdfWrapper = document.getElementById('pdf-wrapper');
+    const formattedDocWrapper = document.getElementById('formatted-doc-wrapper');
+    const printableArea = document.getElementById('printable-area');
+    const tableWrapper = document.getElementById('table-wrapper');
+    const spreadsheetTable = document.getElementById('spreadsheet-table');
+    const codeWrapper = document.getElementById('code-wrapper');
+    const codeContent = document.getElementById('code-content');
+    const mediaWrapper = document.getElementById('media-wrapper');
+    const imagePreview = document.getElementById('image-preview');
+    const audioPreview = document.getElementById('audio-preview');
+    const videoPreview = document.getElementById('video-preview');
+
+    /* Helper Utilities */
+    function formatBytes(bytes, decimals = 2) {
+      if (!bytes || bytes === 0) return '0 Bytes';
+      const k = 1024;
+      const dm = decimals < 0 ? 0 : decimals;
+      const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+    }
+
+    function getFileIconClass(fileName) {
+      const ext = fileName.split('.').pop().toLowerCase();
+      switch (ext) {
+        case 'pdf': return 'fa-solid fa-file-pdf text-red-500';
+        case 'docx': case 'doc': return 'fa-solid fa-file-word text-blue-500';
+        case 'xlsx': case 'xls': case 'csv': case 'tsv': case 'ods': return 'fa-solid fa-file-excel text-emerald-500';
+        case 'txt': case 'md': case 'log': return 'fa-solid fa-file-lines text-slate-400';
+        case 'json': case 'xml': case 'html': case 'css': case 'js': case 'py': return 'fa-solid fa-file-code text-amber-500';
+        case 'png': case 'jpg': case 'jpeg': case 'gif': case 'webp': case 'svg': return 'fa-solid fa-file-image text-purple-500';
+        case 'mp3': case 'wav': return 'fa-solid fa-file-audio text-pink-500';
+        case 'mp4': case 'webm': return 'fa-solid fa-file-video text-rose-500';
+        default: return 'fa-solid fa-file text-slate-400';
+      }
+    }
+
+    function showLoading(msg = 'Membaca dokumen...') {
+      loadingText.textContent = msg;
+      loadingOverlay.classList.remove('hidden');
+    }
+
+    function hideLoading() {
+      loadingOverlay.classList.add('hidden');
+    }
+
+    function hideAllViewerContainers() {
+      dropzoneArea.classList.add('hidden');
+      pdfWrapper.classList.add('hidden');
+      formattedDocWrapper.classList.add('hidden');
+      tableWrapper.classList.add('hidden');
+      codeWrapper.classList.add('hidden');
+      mediaWrapper.classList.add('hidden');
+      imagePreview.classList.add('hidden');
+      audioPreview.classList.add('hidden');
+      videoPreview.classList.add('hidden');
+
+      viewerSubToolbar.classList.add('hidden');
+      pdfControls.classList.add('hidden');
+      sheetControls.classList.add('hidden');
+      docStatsControls.classList.add('hidden');
+
+      // Stop media playing
+      audioPreview.pause();
+      videoPreview.pause();
+    }
+
+    /* Drag & Drop Event Handling */
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      document.body.addEventListener(eventName, (e) => e.preventDefault(), false);
+      dropzoneArea.addEventListener(eventName, (e) => e.preventDefault(), false);
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropzoneArea.addEventListener(eventName, () => {
+        dropzoneArea.classList.add('border-brand-500', 'bg-brand-500/10');
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropzoneArea.addEventListener(eventName, () => {
+        dropzoneArea.classList.remove('border-brand-500', 'bg-brand-500/10');
+      }, false);
+    });
+
+    dropzoneArea.addEventListener('drop', (e) => {
+      const files = Array.from(e.dataTransfer.files);
+      if (files.length > 0) addFilesToWorkspace(files);
+    });
+
+    dropzoneArea.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files);
+      if (files.length > 0) addFilesToWorkspace(files);
+      fileInput.value = ''; // Reset input
+    });
+
+    function addFilesToWorkspace(files) {
+      files.forEach(file => {
+        // Prevent exact duplicates by name and size
+        if (!appState.files.some(f => f.name === file.name && f.size === file.size)) {
+          appState.files.push(file);
+        }
+      });
+      renderSidebarFileList();
+      if (appState.files.length > 0 && appState.activeFileIndex === -1) {
+        openDocument(0);
+      }
+    }
+
+    function renderSidebarFileList(filterQuery = '') {
+      fileCountEl.textContent = appState.files.length;
+      if (appState.files.length === 0) {
+        sidebarEmptyState.classList.remove('hidden');
+        fileListContainer.innerHTML = '';
+        fileListContainer.appendChild(sidebarEmptyState);
+        hideAllViewerContainers();
+        dropzoneArea.classList.remove('hidden');
+        activeFilePill.classList.add('hidden');
+        appState.activeFileIndex = -1;
+        return;
+      }
+
+      sidebarEmptyState.classList.add('hidden');
+      fileListContainer.innerHTML = '';
+
+      appState.files.forEach((file, index) => {
+        if (filterQuery && !file.name.toLowerCase().includes(filterQuery.toLowerCase())) {
+          return;
+        }
+
+        const isActive = index === appState.activeFileIndex;
+        const item = document.createElement('div');
+        item.className = `group flex items-center justify-between p-2.5 rounded-xl cursor-pointer text-xs transition-all ${
+          isActive 
+            ? 'bg-brand-600/20 border border-brand-500/50 text-white font-medium' 
+            : 'bg-slate-800/40 hover:bg-slate-800 border border-slate-700/40 text-slate-300'
+        }`;
+
+        item.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <i class="${getFileIconClass(file.name)} text-base shrink-0"></i>
+            <div class="truncate flex-1">
+              <p class="truncate font-medium">${file.name}</p>
+              <p class="text-[10px] text-slate-500">${formatBytes(file.size)}</p>
+            </div>
+          </div>
+          <button data-remove-index="${index}" title="Hapus Berkas" class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-400 transition-opacity">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        `;
+
+        item.addEventListener('click', (e) => {
+          const removeBtn = e.target.closest('[data-remove-index]');
+          if (removeBtn) {
+            e.stopPropagation();
+            removeFileFromWorkspace(parseInt(removeBtn.dataset.removeIndex, 10));
+          } else {
+            openDocument(index);
+          }
+        });
+
+        fileListContainer.appendChild(item);
+      });
+    }
+
+    function removeFileFromWorkspace(index) {
+      appState.files.splice(index, 1);
+      if (appState.activeFileIndex === index) {
+        if (appState.files.length > 0) {
+          openDocument(Math.max(0, index - 1));
+        } else {
+          renderSidebarFileList();
+        }
+      } else {
+        if (appState.activeFileIndex > index) {
+          appState.activeFileIndex--;
+        }
+        renderSidebarFileList(fileSearchInput.value);
+      }
+    }
+
+    clearAllBtn.addEventListener('click', () => {
+      appState.files = [];
+      renderSidebarFileList();
+    });
+
+    fileSearchInput.addEventListener('input', (e) => {
+      renderSidebarFileList(e.target.value);
+    });
+
+    /* Open Document Dispatcher */
+    function openDocument(index) {
+      if (index < 0 || index >= appState.files.length) return;
+
+      appState.activeFileIndex = index;
+      const file = appState.files[index];
+      const ext = file.name.split('.').pop().toLowerCase();
+
+      // Update Top File Pill
+      activeFilePill.classList.remove('hidden');
+      activeFileName.textContent = file.name;
+      activeFileSize.textContent = `(${formatBytes(file.size)})`;
+      activeFileIcon.className = `${getFileIconClass(file.name)}`;
+
+      renderSidebarFileList(fileSearchInput.value);
+      hideAllViewerContainers();
+
+      // Branch based on Extension
+      showLoading(`Membuka berkas ${file.name}...`);
+      setTimeout(() => {
+        try {
+          if (ext === 'pdf') {
+            renderPDFDocument(file);
+          } else if (['docx', 'doc'].includes(ext)) {
+            renderWordDocument(file, ext);
+          } else if (['xlsx', 'xls', 'csv', 'tsv', 'ods'].includes(ext)) {
+            renderSpreadsheetDocument(file, ext);
+          } else if (['txt', 'md', 'json', 'xml', 'html', 'css', 'js', 'py', 'log'].includes(ext)) {
+            renderTextOrCodeDocument(file, ext);
+          } else if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) {
+            renderImageDocument(file);
+          } else if (['mp3', 'wav', 'ogg'].includes(ext)) {
+            renderAudioDocument(file);
+          } else if (['mp4', 'webm'].includes(ext)) {
+            renderVideoDocument(file);
+          } else {
+            // Fallback Text Preview
+            renderTextOrCodeDocument(file, 'txt');
+          }
+        } catch (err) {
+          console.error('Error opening file:', err);
+          hideLoading();
+          showNotification('Gagal membuka berkas. Format mungkin rusak atau tidak didukung.');
+        }
+      }, 50);
+    }
+
+    function renderPDFDocument(file) {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const typedarray = new Uint8Array(e.target.result);
+        pdfjsLib.getDocument({ data: typedarray }).promise.then(pdf => {
+          appState.pdfDoc = pdf;
+          document.getElementById('pdf-page-count').textContent = pdf.numPages;
+
+          viewerSubToolbar.classList.remove('hidden');
+          pdfControls.classList.remove('hidden');
+          pdfWrapper.classList.remove('hidden');
+
+          renderAllPDFPages();
+          hideLoading();
+        }).catch(err => {
+          hideLoading();
+          showNotification('PDF tidak dapat diproses: ' + err.message);
+        });
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    async function renderAllPDFPages() {
+      if (!appState.pdfDoc) return;
+      pdfWrapper.innerHTML = ''; // Clear previous pages
+
+      for (let i = 1; i <= appState.pdfDoc.numPages; i++) {
+        const page = await appState.pdfDoc.getPage(i);
+        const viewport = page.getViewport({ scale: appState.pdfScale, rotation: appState.pdfRotation });
+
+        const pageWrapper = document.createElement('div');
+        pageWrapper.className = 'pdf-page-card flex flex-col items-center mb-6 shadow-xl rounded-lg bg-white p-2 border border-slate-700 max-w-full';
+        pageWrapper.id = `pdf-page-container-${i}`;
+
+        const canvas = document.createElement('canvas');
+        canvas.className = 'max-w-full h-auto';
+        
+        const dpr = window.devicePixelRatio || 1;
+        canvas.height = viewport.height * dpr;
+        canvas.width = viewport.width * dpr;
+        canvas.style.height = `${viewport.height}px`;
+        canvas.style.width = `${viewport.width}px`;
+
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        const pageLabel = document.createElement('div');
+        pageLabel.className = 'text-[11px] text-slate-500 mt-2 font-mono';
+        pageLabel.textContent = `Halaman ${i} dari ${appState.pdfDoc.numPages}`;
+
+        pageWrapper.appendChild(canvas);
+        pageWrapper.appendChild(pageLabel);
+        pdfWrapper.appendChild(pageWrapper);
+
+        await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+      }
+      document.getElementById('pdf-zoom-val').textContent = `${Math.round(appState.pdfScale * 100)}%`;
+    }
+
+    // PDF Controls Event Listeners
+    document.getElementById('pdf-prev').addEventListener('click', () => {
+      const pageNumInput = document.getElementById('pdf-page-num');
+      let pageNum = parseInt(pageNumInput.value, 10) || 1;
+      if (pageNum > 1) {
+        pageNum--;
+        pageNumInput.value = pageNum;
+        const targetPage = document.getElementById(`pdf-page-container-${pageNum}`);
+        if (targetPage) targetPage.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+
+    document.getElementById('pdf-next').addEventListener('click', () => {
+      const pageNumInput = document.getElementById('pdf-page-num');
+      let pageNum = parseInt(pageNumInput.value, 10) || 1;
+      if (appState.pdfDoc && pageNum < appState.pdfDoc.numPages) {
+        pageNum++;
+        pageNumInput.value = pageNum;
+        const targetPage = document.getElementById(`pdf-page-container-${pageNum}`);
+        if (targetPage) targetPage.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+
+    document.getElementById('pdf-page-num').addEventListener('change', (e) => {
+      const num = parseInt(e.target.value, 10);
+      if (appState.pdfDoc && num >= 1 && num <= appState.pdfDoc.numPages) {
+        const targetPage = document.getElementById(`pdf-page-container-${num}`);
+        if (targetPage) targetPage.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+
+    document.getElementById('pdf-zoom-in').addEventListener('click', () => {
+      appState.pdfScale += 0.2;
+      renderAllPDFPages();
+    });
+
+    document.getElementById('pdf-zoom-out').addEventListener('click', () => {
+      if (appState.pdfScale > 0.4) {
+        appState.pdfScale -= 0.2;
+        renderAllPDFPages();
+      }
+    });
+
+    document.getElementById('pdf-rotate').addEventListener('click', () => {
+      appState.pdfRotation = (appState.pdfRotation + 90) % 360;
+      renderAllPDFPages();
+    });
+
+    function renderWordDocument(file, ext) {
+      if (ext === 'doc') {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const buffer = e.target.result;
+          const decoder = new TextDecoder('utf-8', { fatal: false });
+          let rawText = decoder.decode(buffer);
+          
+          // Check if it's an HTML document exported as .doc
+          if (rawText.toLowerCase().includes('<html') || rawText.toLowerCase().includes('<body') || rawText.toLowerCase().includes('<table')) {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(rawText, 'text/html');
+            printableArea.innerHTML = htmlDoc.body ? htmlDoc.body.innerHTML : rawText;
+            formattedDocWrapper.classList.remove('hidden');
+
+            const plainText = printableArea.textContent || '';
+            const words = plainText.trim().split(/\s+/).filter(w => w.length > 0).length;
+            document.getElementById('word-count-val').textContent = words.toLocaleString();
+            document.getElementById('char-count-val').textContent = plainText.length.toLocaleString();
+
+            viewerSubToolbar.classList.remove('hidden');
+            docStatsControls.classList.remove('hidden');
+            hideLoading();
+            return;
+          }
+
+          // Clean non-printable bytes while preserving readable text words & spaces
+          let cleanedText = rawText
+            .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+          // Extract coherent text blocks
+          const words = cleanedText.match(/[a-zA-Z0-9À-龿\s.,!?:;()"-]{4,}/g) || [cleanedText];
+          const formattedContent = words.join('\n\n');
+
+          printableArea.innerHTML = `
+            <div class="p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl mb-4 text-blue-300 text-xs flex items-center gap-2">
+              <i class="fa-solid fa-file-word text-base"></i>
+              <span>Hasil ekstraksi teks dari berkas Word (.doc). Seluruh isi teks ditampilkan di bawah.</span>
+            </div>
+            <div class="whitespace-pre-wrap font-sans text-slate-200 leading-relaxed text-sm">${formattedContent}</div>
+          `;
+          formattedDocWrapper.classList.remove('hidden');
+
+          const totalWords = formattedContent.trim().split(/\s+/).filter(w => w.length > 0).length;
+          document.getElementById('word-count-val').textContent = totalWords.toLocaleString();
+          document.getElementById('char-count-val').textContent = formattedContent.length.toLocaleString();
+
+          viewerSubToolbar.classList.remove('hidden');
+          docStatsControls.classList.remove('hidden');
+          hideLoading();
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
+      // Modern .docx processing
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const arrayBuffer = e.target.result;
+        mammoth.convertToHtml({ arrayBuffer: arrayBuffer })
+          .then(result => {
+            printableArea.innerHTML = result.value || '<p class="text-slate-400 italic">Dokumen kosong atau tidak berisi teks bertata letak.</p>';
+            formattedDocWrapper.classList.remove('hidden');
+
+            // Calculate word stats
+            const plainText = printableArea.textContent || '';
+            const words = plainText.trim().split(/\s+/).filter(w => w.length > 0).length;
+            document.getElementById('word-count-val').textContent = words.toLocaleString();
+            document.getElementById('char-count-val').textContent = plainText.length.toLocaleString();
+
+            viewerSubToolbar.classList.remove('hidden');
+            docStatsControls.classList.remove('hidden');
+
+            hideLoading();
+          })
+          .catch(err => {
+            hideLoading();
+            showNotification('Gagal membaca berkas DOCX: ' + err.message);
+          });
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Helper to generate Excel column names (A, B, C ... Z, AA, AB...)
+    function getColumnName(colIndex) {
+      let name = '';
+      let i = colIndex;
+      while (i >= 0) {
+        name = String.fromCharCode((i % 26) + 65) + name;
+        i = Math.floor(i / 26) - 1;
+      }
+      return name;
+    }
+
+    function renderSpreadsheetDocument(file, ext) {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const data = new Uint8Array(e.target.result);
+
+        // Detect HTML Table exports saved with .xls / .xlsx / .csv extension
+        const textDecoder = new TextDecoder('utf-8', { fatal: false });
+        const sampleText = textDecoder.decode(data.subarray(0, 8192)).toLowerCase();
+
+        const isHtmlExport = sampleText.includes('<table') || 
+                             sampleText.includes('<html') || 
+                             sampleText.includes('<!doctype') || 
+                             (sampleText.includes('<tr') && sampleText.includes('<td'));
+
+        if (isHtmlExport) {
+          const fullHtmlText = textDecoder.decode(data);
+          renderHtmlSpreadsheet(fullHtmlText);
+          return;
+        }
+
+        try {
+          appState.workbook = XLSX.read(data, { type: 'array' });
+          setupSpreadsheetTabs();
+        } catch (err) {
+          const fullText = textDecoder.decode(data);
+          if (fullText.includes('<table')) {
+            renderHtmlSpreadsheet(fullText);
+          } else {
+            showNotification('Gagal membaca lembar kerja Excel.');
+            hideLoading();
+          }
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function setupSpreadsheetTabs() {
+      if (!appState.workbook || !appState.workbook.SheetNames) return;
+      const sheetTabs = document.getElementById('sheet-tabs');
+      sheetTabs.innerHTML = '';
+
+      appState.workbook.SheetNames.forEach((sheetName, idx) => {
+        const tab = document.createElement('button');
+        tab.className = `px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+          idx === 0 
+            ? 'bg-emerald-600 text-white' 
+            : 'bg-slate-700 hover:bg-slate-600 text-slate-300'
+        }`;
+        tab.textContent = sheetName;
+        tab.addEventListener('click', () => {
+          Array.from(sheetTabs.children).forEach(c => {
+            c.className = 'px-2.5 py-1 rounded text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300';
+          });
+          tab.className = 'px-2.5 py-1 rounded text-xs font-medium bg-emerald-600 text-white';
+          renderSelectedSheet(sheetName);
+        });
+        sheetTabs.appendChild(tab);
+      });
+
+      viewerSubToolbar.classList.remove('hidden');
+      sheetControls.classList.remove('hidden');
+      tableWrapper.classList.remove('hidden');
+
+      renderSelectedSheet(appState.workbook.SheetNames[0]);
+      hideLoading();
+    }
+
+    function renderHtmlSpreadsheet(htmlText) {
+      const parser = new DOMParser();
+      const htmlDoc = parser.parseFromString(htmlText, 'text/html');
+      const tableEl = htmlDoc.querySelector('table');
+
+      if (tableEl) {
+        try {
+          // Convert HTML Table directly to SheetJS worksheet
+          const ws = XLSX.utils.html_to_sheet(tableEl);
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+          appState.workbook = wb;
+          setupSpreadsheetTabs();
+          return;
+        } catch (err) {
+          console.warn('Konversi HTML Table ke Sheet gagal, memuat tabel HTML langsung:', err);
+        }
+        renderDirectHtmlTable(tableEl);
+      } else {
+        printableArea.innerHTML = htmlDoc.body ? htmlDoc.body.innerHTML : htmlText;
+        formattedDocWrapper.classList.remove('hidden');
+        hideLoading();
+      }
+    }
+
+    function renderDirectHtmlTable(tableEl) {
+      tableEl.className = 'w-full text-xs text-left text-slate-200 border-collapse';
+      const cells = tableEl.querySelectorAll('th, td');
+      cells.forEach(cell => {
+        cell.classList.add('p-2', 'border', 'border-slate-700/80', 'align-top', 'break-words');
+      });
+      const trs = tableEl.querySelectorAll('tr');
+      trs.forEach(tr => tr.classList.add('hover:bg-slate-800/50', 'transition-colors'));
+
+      spreadsheetTable.innerHTML = '';
+      spreadsheetTable.appendChild(tableEl);
+
+      document.getElementById('table-row-count').textContent = `${trs.length.toLocaleString()} baris tabel HTML`;
+
+      viewerSubToolbar.classList.remove('hidden');
+      sheetControls.classList.remove('hidden');
+      tableWrapper.classList.remove('hidden');
+      hideLoading();
+    }
+
+    function renderSelectedSheet(sheetName) {
+      appState.activeSheetName = sheetName;
+      const worksheet = appState.workbook.Sheets[sheetName];
+      const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+      spreadsheetTable.innerHTML = '';
+      if (!jsonData || jsonData.length === 0) {
+        spreadsheetTable.innerHTML = '<tbody><tr><td class="p-4 text-center text-slate-500">Lembar ini kosong.</td></tr></tbody>';
+        document.getElementById('table-row-count').textContent = '0 baris';
+        return;
+      }
+
+      // Compute maximum column count across all rows
+      let maxCols = 0;
+      jsonData.forEach(row => {
+        if (Array.isArray(row) && row.length > maxCols) {
+          maxCols = row.length;
+        }
+      });
+      if (maxCols === 0) maxCols = 1;
+
+      // Render Table Header with Excel-style column names (A, B, C...)
+      const thead = document.createElement('thead');
+      thead.className = 'bg-slate-800 text-slate-200 uppercase font-semibold sticky top-0 z-10';
+      const headerRow = document.createElement('tr');
+
+      // Row Index Header (#)
+      const thNum = document.createElement('th');
+      thNum.className = 'p-2.5 border border-slate-700 text-center w-12 text-slate-400 bg-slate-800/90';
+      thNum.textContent = '#';
+      headerRow.appendChild(thNum);
+
+      for (let c = 0; c < maxCols; c++) {
+        const th = document.createElement('th');
+        th.className = 'p-2.5 border border-slate-700 whitespace-nowrap min-w-[120px] text-center font-semibold text-slate-300 bg-slate-800/90';
+        th.textContent = getColumnName(c);
+        headerRow.appendChild(th);
+      }
+      thead.appendChild(headerRow);
+      spreadsheetTable.appendChild(thead);
+
+      // Render Body Rows (ALL rows rendered starting from row 0)
+      const tbody = document.createElement('tbody');
+      tbody.className = 'divide-y divide-slate-800';
+
+      document.getElementById('table-row-count').textContent = `${jsonData.length.toLocaleString()} baris data (${maxCols} kolom)`;
+
+      jsonData.forEach((row, rowIndex) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/50 transition-colors';
+
+        // Row Index Number
+        const tdNum = document.createElement('td');
+        tdNum.className = 'p-2 border border-slate-800/80 text-center text-slate-500 font-mono text-[11px] bg-slate-900/40 select-none';
+        tdNum.textContent = rowIndex + 1;
+        tr.appendChild(tdNum);
+
+        for (let c = 0; c < maxCols; c++) {
+          const td = document.createElement('td');
+          td.className = 'p-2 border border-slate-800/80 whitespace-pre-wrap break-words min-w-[120px] text-slate-200 align-top';
+          const cellValue = row ? row[c] : '';
+          td.textContent = (cellValue !== undefined && cellValue !== null) ? String(cellValue) : '';
+          tr.appendChild(td);
+        }
+
+        tbody.appendChild(tr);
+      });
+
+      spreadsheetTable.appendChild(tbody);
+    }
+
+    // Filter spreadsheet dynamic rows
+    document.getElementById('table-filter').addEventListener('input', (e) => {
+      const query = e.target.value.toLowerCase();
+      const rows = spreadsheetTable.querySelectorAll('tbody tr');
+      rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.style.display = text.includes(query) ? '' : 'none';
+      });
+    });
+
+    function renderTextOrCodeDocument(file, ext) {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const textContent = e.target.result;
+
+        if (ext === 'md') {
+          // Render Markdown as rich HTML
+          printableArea.innerHTML = marked.parse(textContent);
+          formattedDocWrapper.classList.remove('hidden');
+
+          const words = textContent.trim().split(/\s+/).filter(w => w.length > 0).length;
+          document.getElementById('word-count-val').textContent = words.toLocaleString();
+          document.getElementById('char-count-val').textContent = textContent.length.toLocaleString();
+
+          viewerSubToolbar.classList.remove('hidden');
+          docStatsControls.classList.remove('hidden');
+        } else {
+          // Plain Text or Code
+          codeContent.textContent = textContent;
+          document.getElementById('code-lang-label').textContent = `Format: .${ext.toUpperCase()}`;
+          codeWrapper.classList.remove('hidden');
+
+          const words = textContent.trim().split(/\s+/).filter(w => w.length > 0).length;
+          document.getElementById('word-count-val').textContent = words.toLocaleString();
+          document.getElementById('char-count-val').textContent = textContent.length.toLocaleString();
+
+          viewerSubToolbar.classList.remove('hidden');
+          docStatsControls.classList.remove('hidden');
+        }
+        hideLoading();
+      };
+      reader.readAsText(file);
+    }
+
+    /* Rendering Media Files */
+    function renderImageDocument(file) {
+      const url = URL.createObjectURL(file);
+      imagePreview.src = url;
+      imagePreview.classList.remove('hidden');
+      mediaWrapper.classList.remove('hidden');
+      viewerSubToolbar.classList.remove('hidden');
+      hideLoading();
+    }
+
+    function renderAudioDocument(file) {
+      const url = URL.createObjectURL(file);
+      audioPreview.src = url;
+      audioPreview.classList.remove('hidden');
+      mediaWrapper.classList.remove('hidden');
+      viewerSubToolbar.classList.remove('hidden');
+      hideLoading();
+    }
+
+    function renderVideoDocument(file) {
+      const url = URL.createObjectURL(file);
+      videoPreview.src = url;
+      videoPreview.classList.remove('hidden');
+      mediaWrapper.classList.remove('hidden');
+      viewerSubToolbar.classList.remove('hidden');
+      hideLoading();
+    }
+
+    // Sidebar Toggle Mobile / Desktop
+    toggleSidebarBtn.addEventListener('click', () => {
+      sidebar.classList.toggle('-translate-x-full');
+    });
+
+    // Copy Raw Text Action
+    document.getElementById('copy-text-btn').addEventListener('click', () => {
+      const text = codeContent.textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        showNotification('Teks berhasil disalin ke papan klip!');
+      }).catch(() => {
+        showNotification('Gagal menyalin teks.');
+      });
+    });
+
+    // Fullscreen Mode Toggle
+    document.getElementById('fullscreen-btn').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => console.error(err));
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        }
+      }
+    });
+
+    // Print Active Document
+    document.getElementById('print-btn').addEventListener('click', () => {
+      if (appState.activeFileIndex === -1) return;
+      window.print();
+    });
+
+    // Download Original File
+    document.getElementById('download-current-btn').addEventListener('click', () => {
+      if (appState.activeFileIndex === -1) return;
+      const file = appState.files[appState.activeFileIndex];
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    // Toast Notification System (Replacing alert)
+    function showNotification(message) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed bottom-5 right-5 bg-slate-800 text-slate-100 border border-slate-700 px-4 py-3 rounded-xl shadow-2xl z-50 text-xs flex items-center gap-2 animate-bounce';
+      toast.innerHTML = `<i class="fa-solid fa-circle-info text-brand-500 text-base"></i> <span>${message}</span>`;
+      document.body.appendChild(toast);
+      setTimeout(() => {
+        toast.remove();
+      }, 3500);
+    }
+  </script>
+</body>
+</html>
